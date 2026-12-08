@@ -14,7 +14,7 @@ const updateSW = registerSW({
     console.info("Stoat is ready to work offline :3");
     // toast to users
   },
-  onRegistered(r) {
+  onRegisteredSW(_, r) {
     // Check for updates every hour
     setInterval(() => r && r.update(), 36e5);
   },
