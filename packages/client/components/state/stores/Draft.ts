@@ -25,6 +25,9 @@ export interface DraftData {
    * IDs of cached files
    */
   files?: string[];
+
+  /** List of multi-share destinations */
+  shares?: Channel[];
 }
 
 export type UnsentMessage = {
@@ -285,8 +288,14 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
    * @param client Client
    * @param channel Channel
    * @param existingDraft The existing draft to send
+   * @param multiShare True if sending to multiple recipients; Won't clear file cache
    */
-  async sendDraft(client: Client, channel: Channel, existingDraft?: DraftData) {
+  async sendDraft(
+    client: Client,
+    channel: Channel,
+    existingDraft?: DraftData,
+    multiShare?: boolean,
+  ) {
     const draft = existingDraft ?? this.popDraft(channel.id);
 
     // Check if this is something we can even send
@@ -382,10 +391,8 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
     try {
       await channel.sendMessage(data, idempotencyKey);
 
-      if (files) {
-        for (const file of files) {
-          this.removeFile(channel.id, file);
-        }
+      if (files && !multiShare) {
+        for (const file of files) this.removeFile(channel.id, file);
       }
 
       this.set(
@@ -657,9 +664,13 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
    */
   removeFile(channelId: string, fileId: string) {
     this.deleteFile(fileId);
-    this.setDraft(channelId, (data) => ({
-      files: data.files?.filter((entry) => entry !== fileId),
-    }));
+    this.setDraft(channelId, (data) => {
+      const newData: DraftData = {
+        files: data.files?.filter((entry) => entry !== fileId),
+      };
+      if (data.shares && !newData.files!.length) newData.shares = undefined;
+      return newData;
+    });
   }
 
   /**
@@ -763,5 +774,10 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
    */
   get editingMessageContent() {
     return this.get().editingMessageContent;
+  }
+
+  /** Set share destinations on the draft of the first shared channel */
+  setShares(shares: Channel[]) {
+    this.setDraft(shares[0].id, { shares });
   }
 }
